@@ -1799,3 +1799,10 @@ html.dark .modal {
     display: none !important; 
   }
 }
+
+#btn-music.music-active,
+#btn-music-sb.music-active{
+
+    color:var(--blue);
+
+}

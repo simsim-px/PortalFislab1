@@ -393,6 +393,107 @@ async function preloadData(ses) {
   }
 
 }
+const bgMusic = document.getElementById("bg-music");
+const musicBtn = document.getElementById("btn-music");
+const musicBtnSb = document.getElementById("btn-music-sb");
+
+let musicPlaying = false;
+
+
+/* Volume */
+
+if (bgMusic) {
+    bgMusic.volume = 0.18;
+}
+
+
+/* Update tombol */
+
+function updateMusicUI() {
+
+    if (musicPlaying) {
+
+        if (musicBtn) {
+            musicBtn.title = "Matikan musik";
+            musicBtn.classList.add("music-active");
+        }
+
+        if (musicBtnSb) {
+            musicBtnSb.classList.add("music-active");
+
+            const label = musicBtnSb.querySelector(".sb-label");
+
+            if (label) {
+                label.textContent = "Matikan Musik";
+            }
+        }
+
+    } else {
+
+        if (musicBtn) {
+            musicBtn.title = "Nyalakan musik";
+            musicBtn.classList.remove("music-active");
+        }
+
+        if (musicBtnSb) {
+            musicBtnSb.classList.remove("music-active");
+
+            const label = musicBtnSb.querySelector(".sb-label");
+
+            if (label) {
+                label.textContent = "Musik";
+            }
+        }
+    }
+}
+
+
+/* Play / Pause */
+
+async function toggleMusic() {
+
+    if (!bgMusic) return;
+
+    if (bgMusic.paused) {
+
+        try {
+
+            await bgMusic.play();
+
+            musicPlaying = true;
+
+        } catch (err) {
+
+            console.log("Musik tidak dapat diputar:", err);
+
+            musicPlaying = false;
+        }
+
+    } else {
+
+        bgMusic.pause();
+
+        musicPlaying = false;
+
+    }
+
+    updateMusicUI();
+}
+
+
+/* Mobile */
+
+musicBtn?.addEventListener("click", toggleMusic);
+
+
+/* Desktop */
+
+musicBtnSb?.addEventListener("click", toggleMusic);
+
+
+/* Initial */
+
+updateMusicUI();
 
 /*praktikan*/
 const NAV_P=[{path:'/p/dashboard',label:'Dashboard',icon:'profil'},{path:'/p/modul',label:'Modul',icon:'modul'},
@@ -799,28 +900,45 @@ async function loadNilaiA(ses){
 }
 
 function aModChange(sel){
-  const grp=document.getElementById('a-grp-sel');
-  const stu=document.getElementById('a-stu-sel');
-  document.getElementById('a-grade-wrap').innerHTML='';
-  document.getElementById('a-riwayat-wrap').innerHTML='';
+  const grp = document.getElementById('a-grp-sel');
+  const stu = document.getElementById('a-stu-sel');
+  document.getElementById('a-grade-wrap').innerHTML   = '';
+  document.getElementById('a-riwayat-wrap').innerHTML = '';
+
   if(!sel.value){
-    grp.disabled=true;grp.innerHTML='<option>Pilih modul dahulu</option>';
-    stu.disabled=true;stu.innerHTML='<option>Pilih kelompok dahulu</option>';
+    grp.disabled = true; grp.innerHTML = '<option>Pilih modul dahulu</option>';
+    stu.disabled = true; stu.innerHTML = '<option>Pilih kelompok dahulu</option>';
     return;
   }
-  // filter kelompok dari rotasi berdasarkan judul yang dipilih
-  const rotasi = window._rotasi||[];
+
+  const ses    = window._aSes;
+  const rotasi = window._rotasi || [];
+
+  // debug — hapus setelah confirmed benar
+  console.log('ses.name:', ses?.name);
+  console.log('aslab di rotasi:', [...new Set(rotasi.map(r=>r.aslab))]);
+  console.log('filter hasil:', rotasi.filter(r=>r.judul===sel.value));
+
   const kelompoks = [...new Set(
-    rotasi.filter(r=>r.judul===sel.value).map(r=>r.kelompok)
-  )].sort((a,b)=>+a-+b);
+    rotasi.filter(r => r.judul === sel.value && r.aslab === ses?.name)
+          .map(r => r.kelompok)
+  )].sort((a,b) => +a - +b);
 
-  grp.disabled=false;
-  grp.innerHTML='<option value="">Pilih kelompok</option>'+
+  console.log('kelompoks:', kelompoks);
+
+  if(!kelompoks.length){
+    grp.disabled = true;
+    grp.innerHTML = '<option>Tidak ada kelompok</option>';
+    stu.disabled  = true;
+    return;
+  }
+
+  grp.disabled  = false;
+  grp.innerHTML = '<option value="">Pilih kelompok</option>' +
     kelompoks.map(g=>`<option value="${g}">Kelompok ${g}</option>`).join('');
-  stu.disabled=true;
-  stu.innerHTML='<option>Pilih kelompok dahulu</option>';
+  stu.disabled  = true;
+  stu.innerHTML = '<option>Pilih kelompok dahulu</option>';
 
-  // tampilkan riwayat
   loadRiwayatNilai(sel.value);
 }
 
@@ -1052,12 +1170,26 @@ function openEditModal(ses){
     </div>
   </div>`;
   document.getElementById('m-back').onclick=e=>{if(e.target.id==='m-back')closeModal();};
-  document.getElementById('photo-inp').onchange=e=>{
-    const f=e.target.files[0];if(!f)return;
-    if(f.size>2*1024*1024){document.getElementById('edit-err').innerHTML='<div class="merr">Ukuran foto maks. 2MB.</div>';return;}
-    const r=new FileReader();r.onload=()=>{_pp=r.result;
-      document.getElementById('pp').innerHTML=`<div class="av"><img src="${_pp}" alt="preview"></div>`;
-      document.getElementById('edit-err').innerHTML='';};r.readAsDataURL(f);
+  document.getElementById('photo-inp').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 200;
+        let w = img.width, h = img.height;
+        if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+        else        { w = Math.round(w * MAX / h); h = MAX; }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        _pp = canvas.toDataURL('image/jpeg', 0.7); // kompres ke JPEG 70%
+        document.getElementById('pp').innerHTML = `<div class="av"><img src="${_pp}" alt="preview"></div>`;
+        document.getElementById('edit-err').innerHTML = '';
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(f);
   };
   document.getElementById('edit-form').onsubmit=async e=>{
     e.preventDefault();
